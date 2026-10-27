@@ -50,10 +50,15 @@ def get_page_url(filename, base_url="https://pdf.swedeb.se/sfs-pdf/"):
     return url
 
 def detect_laws_from_filename(root):
-    # TODO
     body = root.findall(f".//{TEI_NS}body")[0]
-    #main_div = body.find(f".//{TEI_NS}div")
 
+    def is_already_moved_recursive(parent, subelem):
+        if subelem.getparent() == parent:
+            return True
+        elif subelem.getparent() is None:
+            return False
+        else:
+            return is_already_moved_recursive(parent, subelem.getparent())
 
     current_number = None
     div_law = None
@@ -67,10 +72,16 @@ def detect_laws_from_filename(root):
                 LOGGER.debug("New page detected")
                 current_number = new_number
                 div_law = etree.Element("div")
+                div_law.attrib["type"] = "lag"
                 div_law.attrib["n"] = f"{page_metadata['year']}:{new_number}"
                 body.append(div_law)
         if div_law is not None:
-            div_law.append(elem)
+            # Check if element is already moved due to its parent being moved
+            already_moved = is_already_moved_recursive(div_law, elem)
+            if not already_moved:
+                div_law.append(elem)
+            else:
+                LOGGER.info(f"Elem {elem} already moved to {div_law}")
         else:
             LOGGER.warning(f"Skipping element: {elem}")
 
@@ -110,14 +121,14 @@ def create_lists(root):
     body = root.findall(f".//{TEI_NS}body")[0]
     current_list = None
     parents = set()
-
+    LOGGER.error("Create litss...")
     for p in body.findall(f".//p"):
         if "listItem" in p.attrib.get("type", ""):
             parents.add(p.getparent())
 
     for elem in parents:
         if "div" in elem.tag:
-            for subelem in elem:
+            for subelem in list(elem):
                 if "listItem" in subelem.attrib.get("type", ""):
                     prev_elem = subelem.getprevious()
                     del subelem.attrib["type"]
@@ -343,8 +354,8 @@ def populate_sections(root, ps=None, alto_files=[], input_files=[]):
                     elem.text += " " + elem_text
     return root
 
-def load_template():
-    root = etree.parse("templates/tei.xml")
+def load_template(sfs_folder):
+    root = etree.parse(Path(sfs_folder) / "templates/tei.xml")
     return root
 
 def get_document_id(filenames):
@@ -362,7 +373,8 @@ def get_document_id(filenames):
     return filenames[0], extensions[0]
 
 def scrape_law_title(root, n_first_elems=10):
-    title_exp = re.compile(r"(Lag|^|KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|STADGA|BREV TILL [A-ZÅÖÄ]{5,40})( )?"
+    title_exp = re.compile(r"(Förordning|Lag|^|KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|STADGA|BREV TILL [A-ZÅÖÄ]{5,40})( )?"
+        r"(Utkom från trycket )?"
         r"(angående|om|med|Lag med) [a-zA-ZåöäÅÖÄ§0-9,\(\)\:\- ]{5,200}|REGLEMENTE [a-zA-ZåöäÅÖÄ§0-9,\(\) ]{5,200}")
     pre_title_exp = re.compile(r"TS (KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|CIRKULÄR|BREV)$")
     body = root.findall(f".//{TEI_NS}body")[0]
@@ -398,7 +410,7 @@ def scrape_law_title(root, n_first_elems=10):
                     m = title_exp.search(text)
                     m2 = pre_title_exp.search(text)
                     if m is not None:
-                        title = m.group(0)
+                        title = m.group(0).replace("Utkom från trycket ", "")
                         LOGGER.debug(f"Found title: {title} ({text})")
                         elem.tag = "note"
                         elem.attrib["type"] = "title"
@@ -494,27 +506,28 @@ def main(args):
             alto_file = alto.parse_file(fn)
             alto_files.append(alto_file)
 
-    root = load_template()
+    root = load_template(args.sfs_folder)
     root.getroot().attrib[f"{XML_NS}id"] = document_id
 
     populate_sections(root, alto_files=alto_files, input_files=input_files, ps=ps)
-    root = create_lists(root)
-
-    root = generate_ids(root)
-
-    root = find_moment(root)
-    if args.law_detection_startegy == "regex":
-        root = detect_law_margin_notes(root)
-    else:
+    if args.law_detection_startegy != "regex":
         root = remove_law_annotations(root)
 
-    if args.law_detection_startegy == "filename":
+    root = create_lists(root)
+    root = generate_ids(root)
+    root = find_moment(root)
+
+    if args.law_detection_startegy == "regex":
+        root = detect_law_margin_notes(root)
+    elif args.law_detection_startegy == "filename":
+        LOGGER.warning("Find laws based on the filename")
         root = detect_laws_from_filename(root)
 
     root = scrape_law_title(root)
     root = detect_references(root)
 
-    write_tei(root, f"data/{document_id}.xml")
+    absolute_path_str = str((Path(args.sfs_folder) / "data" / f"{document_id}.xml").absolute())
+    write_tei(root, absolute_path_str)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -529,6 +542,10 @@ if __name__ == "__main__":
     parser.add_argument("--split_sentences",
                         type=bool,
                         default=False)
+    parser.add_argument("--sfs_folder",
+                        type=str,
+                        required=True)
+
     args = parser.parse_args()
     args_str = f"{args}"
     if len(args_str) >= 600:
