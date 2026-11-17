@@ -18,7 +18,7 @@ for YEAR in (seq 2002 2025)
         echo (string replace -- "-$n.jpg" "-$n_padded.jpg" $f)
     end
 
-    for file in pdfs/$YEAR/*.pdf
+    for file in pdfs/SFS-$YEAR*.pdf
         echo $file
         set stem (string split "/" $file)[-1]
         set stem (string replace ".pdf" "" $stem)
