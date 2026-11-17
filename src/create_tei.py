@@ -23,6 +23,7 @@ from pysfs.utils import detect_new_law
 from pysfs.utils import infer_metadata
 from pysfs.utils import compare_filepath
 from pysfs.utils import remove_law_annotations
+from pysfs.utils import is_already_moved_recursive
 
 from functools import cmp_to_key
 
@@ -48,14 +49,6 @@ def get_page_url(filename, base_url="https://pdf.swedeb.se/sfs-pdf/"):
         year = f"{year}_{metadata['volume']}"
     url = f"{base_url}{year}/{url}"
     return url
-
-def is_already_moved_recursive(parent, subelem):
-    if subelem.getparent() == parent:
-        return True
-    elif subelem.getparent() is None:
-        return False
-    else:
-        return is_already_moved_recursive(parent, subelem.getparent())
 
 def detect_laws_from_filename(root):
     body = root.findall(f".//{TEI_NS}body")[0]

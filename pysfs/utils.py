@@ -266,6 +266,14 @@ def get_elem_text(elem, recursive=False):
         if has_content:
             return " ".join(" ".join(elem.itertext()).split())
 
+def is_already_moved_recursive(parent, subelem):
+    if subelem.getparent() == parent:
+        return True
+    elif subelem.getparent() is None:
+        return False
+    else:
+        return is_already_moved_recursive(parent, subelem.getparent())
+
 
 def compare_filepath(self, other):
     m0, m1 = infer_metadata(self), infer_metadata(other)
