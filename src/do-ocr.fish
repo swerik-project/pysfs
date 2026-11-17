@@ -8,14 +8,14 @@ mkdir -p $xml_folder
 set -x TESSDATA_PREFIX /mnt/basement/sfs/
 cd $image_folder
 
-for f in data/1999 data/2*
+for f in /mnt/meni-thing/sfs-images/data/2005
     echo $f
     echo Number of JPG files: (ls $f/**.jpg | wc -l)
 
     for file in $f/**.jpg
         echo tif file $file
 
-        echo Currently (ls $xml_folder/**.xml | wc -l) XML files produced...
+        #echo Currently (ls $xml_folder/**.xml | wc -l) XML files produced...
         set corpus_year (string split "/" $file)[-2]
         set corpus_year (string replace " " "-" $corpus_year)
         echo Corpus year $corpus_year
@@ -38,9 +38,20 @@ for f in data/1999 data/2*
         echo Tesseract $stem
 
         #echo tesseract -l swe $filename $stem alto
-        tesseract -l swe data/$corpus_year/$filename $stem -c tessedit_create_alto=1
-        mkdir $xml_folder/$corpus_year
-        mv **.xml $xml_folder/$corpus_year
+        set outfile $xml_folder/$corpus_year/$stem.xml
+        echo outfile $outfile
+        ls $outfile
+
+        if test -e $outfile
+            echo FIle exists already!
+        else
+            tesseract -l swe data/$corpus_year/$filename $stem -c tessedit_create_alto=1
+            mv **.xml $xml_folder/$corpus_year
+
+        end
+        #mkdir $xml_folder/$corpus_year
+
+
     end
 end
 
