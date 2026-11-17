@@ -49,16 +49,16 @@ def get_page_url(filename, base_url="https://pdf.swedeb.se/sfs-pdf/"):
     url = f"{base_url}{year}/{url}"
     return url
 
+def is_already_moved_recursive(parent, subelem):
+    if subelem.getparent() == parent:
+        return True
+    elif subelem.getparent() is None:
+        return False
+    else:
+        return is_already_moved_recursive(parent, subelem.getparent())
+
 def detect_laws_from_filename(root):
     body = root.findall(f".//{TEI_NS}body")[0]
-
-    def is_already_moved_recursive(parent, subelem):
-        if subelem.getparent() == parent:
-            return True
-        elif subelem.getparent() is None:
-            return False
-        else:
-            return is_already_moved_recursive(parent, subelem.getparent())
 
     current_number = None
     div_law = None
@@ -81,9 +81,41 @@ def detect_laws_from_filename(root):
             if not already_moved:
                 div_law.append(elem)
             else:
-                LOGGER.info(f"Elem {elem} already moved to {div_law}")
+                LOGGER.debug(f"Elem {elem} already moved to {div_law}")
         else:
             LOGGER.warning(f"Skipping element: {elem}")
+
+
+    return root
+
+def remove_trailing_p_elems(root):
+    """
+    TEI disallows divs followed by p elements.
+    This function wraps trailing p elements in another div.
+    """
+    body = root.find(f".//{TEI_NS}body")
+
+    current_div = None
+    current_parent = None
+    for elem in list(body.iter()):
+        tag = elem.tag.split("}")[-1]
+        if tag == "p":# and current_div is None:
+            prev = elem.getprevious()
+            if prev is not None and "div" in prev.tag:
+                LOGGER.error("TRAILING P")
+                current_div = etree.Element("div")
+                current_parent = elem.getparent()
+                ix = current_parent.index(elem)
+                current_parent.insert(ix, current_div)
+
+        if elem.getparent() != current_parent:
+            if not is_already_moved_recursive(current_parent, elem):
+                current_parent = elem.getparent()
+                current_div = None
+
+        if current_div is not None:
+            if not is_already_moved_recursive(current_div, elem):
+                current_div.append(elem)
 
 
     return root
@@ -525,6 +557,8 @@ def main(args):
 
     root = scrape_law_title(root)
     root = detect_references(root)
+
+    root = remove_trailing_p_elems(root)
 
     absolute_path_str = str((Path(args.sfs_folder) / "data" / f"{document_id}.xml").absolute())
     write_tei(root, absolute_path_str)

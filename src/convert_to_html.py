@@ -7,9 +7,13 @@ from pyriksdagen.utils import XML_NS, TEI_NS
 from trainerlog import get_logger
 LOGGER = get_logger("sfs-to-html")
 import re
+from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--input_file', type=str)
+parser.add_argument("--sfs_folder",
+                        type=str,
+                        required=True)
 args = parser.parse_args()
 
 LOGGER.train(f"Args: {args}")
@@ -51,7 +55,7 @@ for elem in body.iter():
 			elem.attrib["class"] = (elem.attrib.get("class", "") + " note").strip()
 			elem.attrib["title"] = "Margin note"
 
-with open("templates/template.html") as f:
+with (Path(args.sfs_folder) /"templates/template.html").open() as f:
 	template = f.read()
 
 
