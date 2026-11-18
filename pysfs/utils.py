@@ -320,7 +320,7 @@ def remove_trailing_p_elems(root):
     current_parent = None
     for elem in list(body.iter()):
         tag = elem.tag.split("}")[-1]
-        if tag in ["p", "pb", "note"]:# and current_div is None:
+        if tag in ["p", "pb", "note", "item", "list"] and current_div is None:
             prev = elem.getprevious()
             if prev is not None and "div" in prev.tag:
                 LOGGER.error(f"TRAILING: {tag}")
