@@ -7,7 +7,7 @@ LOGGER = get_logger("fix-lists")
 import lxml
 from lxml import etree
 from pyriksdagen.utils import XML_NS, TEI_NS
-from pysfs.utils import get_elem_text
+from pysfs.utils import get_elem_text, remove_trailing_p_elems
 from pyriksdagen.io import write_tei
 
 import argparse
@@ -42,6 +42,8 @@ def main(args):
                 LOGGER.warning(f"Empty list: {elem}")
                 parent = elem.getparent()
                 parent.remove(elem)
+
+    root = remove_trailing_p_elems(root)
 
     write_tei(root, args.input_file)
 
