@@ -1,5 +1,8 @@
 """
-Move nonsuitable elemeents inside lists outside them
+Move nonsuitable elemeents inside lists outside them and
+wrap non-div elements that appear after a div in divs.
+
+Also merges consequtive divs with no metadata.
 """
 
 from trainerlog import get_logger
@@ -54,7 +57,7 @@ def merge_unannotated_divs(root):
         if len(elem) == 0 and tag == "div":
             parent = elem.getparent()
             parent.remove(elem)
-            
+
     return root
 
 
