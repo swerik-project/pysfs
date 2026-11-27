@@ -13,7 +13,17 @@ from pyriksdagen.io import write_tei
 
 import argparse
 import tqdm
+import re
 
+
+def get_bibl_target(bibl):
+    law_id = None
+    for ptr in bibl.findall(f"{TEI_NS}ptr") + bibl.findall(f"ptr"):
+        if ptr.get("type") is None:
+            law_id = ptr.get("target", "").replace("#", "")
+
+    return law_id
+        
 
 def main(args):
 
@@ -24,11 +34,13 @@ def main(args):
         all_metadata = {}
         laws = []
         all_ids = set()
+        all_ids_list = []
         seen_ns = set()
         for elem in tqdm.tqdm(list(body.iter())):
             elem_id = elem.get(f"{XML_NS}id")
             if elem_id is not None:
                 all_ids.add(elem_id)
+                all_ids_list.append(elem_id)
 
         for div in tqdm.tqdm(list(body.findall(f".//{TEI_NS}div"))):
             if div.get("type") == "lag":        
@@ -52,25 +64,22 @@ def main(args):
 
         sourceDesc = root.find(f".//{TEI_NS}sourceDesc")
 
+        assert "i-QX4Hm3Kpu7eoEmv9ps8mYp" in laws
+        assert "i-QX4Hm3Kpu7eoEmv9ps8mYp" in all_metadata
         # Remove dead links
         for bibl in sourceDesc.findall(f".//{TEI_NS}bibl"):
-            law_id = None
-            for ptr in bibl.findall(f"{TEI_NS}ptr"):
-                if ptr.get("type") is None:
-                    law_id = ptr.get("target", "").replace("#", "")
+            law_id = get_bibl_target(bibl)
             
-            if law_id not in all_ids:
+            if law_id is None:
+                LOGGER.error("LAW ID NONe")
+            elif law_id not in all_ids:
                 parent = bibl.getparent()
                 parent.remove(bibl)
 
         print("Update", len(all_metadata))
         # Update existing elements
         for bibl in sourceDesc.findall(f".//{TEI_NS}bibl"):
-            law_id = None
-
-            for ptr in bibl.findall(f"{TEI_NS}ptr"):
-                if ptr.get("type") is None:
-                    law_id = ptr.get("target", "").replace("#", "")
+            law_id = get_bibl_target(bibl)
             
             if law_id in all_metadata:
                 metadata = all_metadata[law_id]
@@ -89,7 +98,7 @@ def main(args):
         for ix, law_id in enumerate(laws):
             if law_id in all_metadata:
                 metadata = all_metadata[law_id]
-                bibl = etree.Element("bibl")
+                bibl = etree.Element(f"{TEI_NS}bibl")
 
                 bibl.attrib["type"] = metadata["type"]
                 if "subtype" in metadata:
@@ -103,10 +112,11 @@ def main(args):
                 ptr.attrib["target"] = f"#{law_id}"
 
                 title_str = metadata.get("title")
-                print(metadata, title_str)
                 if title_str is not None:
                     title = etree.Element("title")
-                    title.text = title_str.replace("UNGL.", "KUNGL").replace(":T", "T").split(";")[0].split(".")[0]
+                    title_str = title_str.replace("UNGL.", "KUNGL").replace(":T", "T").split(";")[0]
+                    title_str = re.sub(r'(Nr \d{1,5}\d)\.', r'\1', title_str)
+                    title.text = title_str.split(".")[0]
                     bibl.insert(0, title)
 
                 if "amends" in metadata:
@@ -123,9 +133,11 @@ def main(args):
                 else:
                     parent.append(bibl)
 
-
-        write_tei(root, file)                
-        exit()
+        bibls = list(sourceDesc.findall(f".//{TEI_NS}bibl"))
+        bibls = sorted(bibls, key=lambda x: all_ids_list.index(get_bibl_target(x)))
+        listBibl = sourceDesc.find(f".//{TEI_NS}listBibl")
+        listBibl[:] = bibls
+        write_tei(root, file)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
