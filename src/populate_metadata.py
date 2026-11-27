@@ -64,8 +64,6 @@ def main(args):
 
         sourceDesc = root.find(f".//{TEI_NS}sourceDesc")
 
-        assert "i-QX4Hm3Kpu7eoEmv9ps8mYp" in laws
-        assert "i-QX4Hm3Kpu7eoEmv9ps8mYp" in all_metadata
         # Remove dead links
         for bibl in sourceDesc.findall(f".//{TEI_NS}bibl"):
             law_id = get_bibl_target(bibl)
@@ -113,10 +111,18 @@ def main(args):
 
                 title_str = metadata.get("title")
                 if title_str is not None:
+
+                    # Ad hoc fixes to clean up the title
                     title = etree.Element("title")
-                    title_str = title_str.replace("UNGL.", "KUNGL").replace(":T", "T").split(";")[0]
+                    if "SFS" not in title_str:
+                        title_str = title_str.replace("UNGL.", "KUNGL").replace(":T", "T").split(";")[0]
                     title_str = re.sub(r'(Nr \d{1,5}\d)\.', r'\1', title_str)
-                    title.text = title_str.split(".")[0]
+                    if "SFS" not in title_str:
+                        title_str = title_str.split(".")[0]
+
+                    title_str = title_str.replace("Utkom från trycket ", "")
+
+                    title.text = title_str
                     bibl.insert(0, title)
 
                 if "amends" in metadata:
