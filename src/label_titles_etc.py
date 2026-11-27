@@ -14,6 +14,7 @@ from pysfs.utils import TITLE_EXP
 #from dateparser.search import remove_l
 import argparse
 import tqdm
+import re
 
 def label_king(elem, text, head=28):
     if len(text) < head:
@@ -38,6 +39,11 @@ def label_pretitle(elem, text, max_len=100):
                         elem.tag = f"{TEI_NS}note"
                         elem.attrib["type"] = "preTitle"
 
+
+TITLE_EXP_V2 = re.compile(r"SFS \d{4}:\d{1,4}.{1,25}"
+    r"(Utkom från trycket ) ?"
+    r"(angående|om|med) [a-zA-ZåöäÅÖÄ§0-9,\(\) ]{5,200}")
+
 def label_title(elem, text, max_len=200):
     found = False
     if elem.tag.split("}")[-1] not in ["div", "ref", "list"] and len(text) < max_len:
@@ -48,6 +54,14 @@ def label_title(elem, text, max_len=200):
             elem.tag = f"{TEI_NS}note"
             elem.attrib["type"] = "title"
             found = True
+        else:
+            print(text)
+            m = TITLE_EXP_V2.search(text)
+            if m is not None:
+                LOGGER.info(f"found: {m}")
+                elem.tag = f"{TEI_NS}note"
+                elem.attrib["type"] = "title"
+                found = True
 
     return found
 
