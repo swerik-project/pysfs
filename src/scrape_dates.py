@@ -87,7 +87,8 @@ def main(args):
                             if (law_id, "issued") not in dates_map:
                                 dates_map[(law_id, "issued")] = (date_str, date)
                                 elem.tag = "note"
-                                elem.attrib["type"] = "date"
+                                if elem.get("type") != "title":
+                                    elem.attrib["type"] = "date"
 
                     elif found_dates is not None and len(found_dates) >= 2:
                         LOGGER.warning(f"Multiple dates found in: '{text}': {found_dates}")
@@ -129,7 +130,9 @@ def main(args):
                                 for date_str, date in found_dates:
                                     LOGGER.debug(f"Date found in: '{text}': {date}")
                                     elem.tag = "note"
-                                    elem.attrib["type"] = "date"
+                                    if elem.get("type") != "title":
+                                        elem.attrib["type"] = "date"
+
 
 
 
