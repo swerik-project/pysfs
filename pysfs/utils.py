@@ -7,6 +7,18 @@ LOGGER = get_logger("pysfs")
 ALTO_XML = "{http://www.loc.gov/standards/alto/ns-v3#}"
 from pathlib import Path
 
+TITLE_EXP = re.compile(r"(Förordning|Lag|^|KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|STADGA|BREV TILL [A-ZÅÖÄ]{5,40})( )?"
+    r"(Utkom från trycket )?"
+    r"(angående|om|med|Lag med) [a-zA-ZåöäÅÖÄ§0-9,\(\)\:\- ]{5,200}|REGLEMENTE [a-zA-ZåöäÅÖÄ§0-9,\(\) ]{5,200}")
+PRE_TITLE_EXP = re.compile(r"TS (KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|CIRKULÄR|BREV)$")
+
+def deterministic_law_uuid(div):
+    seed = f"law:\n"
+    for elem in div.iter():
+        seed += elem.get(f"{XML_NS}id", "")
+
+    return get_formatted_uuid(seed)
+
 def infer_metadata(filename):
     metadata = {}
     stem = Path(filename).stem
@@ -266,6 +278,14 @@ def get_elem_text(elem, recursive=False):
         if has_content:
             return " ".join(" ".join(elem.itertext()).split())
 
+def is_already_moved_recursive(parent, subelem):
+    if subelem.getparent() == parent:
+        return True
+    elif subelem.getparent() is None:
+        return False
+    else:
+        return is_already_moved_recursive(parent, subelem.getparent())
+
 
 def compare_filepath(self, other):
     m0, m1 = infer_metadata(self), infer_metadata(other)
@@ -288,3 +308,34 @@ def compare_filepath(self, other):
         return m0.get("page_extra", 1) < m1.get("page_extra", 1)
 
     return False
+
+def remove_trailing_p_elems(root):
+    """
+    TEI disallows divs followed by p elements.
+    This function wraps trailing p elements in another div.
+    """
+    body = root.find(f".//{TEI_NS}body")
+
+    current_div = None
+    current_parent = None
+    for elem in list(body.iter()):
+        tag = elem.tag.split("}")[-1]
+        if tag in ["p", "pb", "note", "item", "list"] and current_div is None:
+            prev = elem.getprevious()
+            if prev is not None and "div" in prev.tag:
+                LOGGER.error(f"TRAILING: {tag}")
+                current_div = etree.Element("div")
+                current_parent = elem.getparent()
+                ix = current_parent.index(elem)
+                current_parent.insert(ix, current_div)
+
+        if elem.getparent() != current_parent:
+            if not is_already_moved_recursive(current_parent, elem):
+                current_parent = elem.getparent()
+                current_div = None
+
+        if current_div is not None:
+            if not is_already_moved_recursive(current_div, elem):
+                current_div.append(elem)
+
+    return root

@@ -23,6 +23,10 @@ from pysfs.utils import detect_new_law
 from pysfs.utils import infer_metadata
 from pysfs.utils import compare_filepath
 from pysfs.utils import remove_law_annotations
+from pysfs.utils import is_already_moved_recursive
+from pysfs.utils import TITLE_EXP, PRE_TITLE_EXP
+from pysfs.utils import deterministic_law_uuid
+from pysfs.utils import remove_trailing_p_elems
 
 from functools import cmp_to_key
 
@@ -48,14 +52,6 @@ def get_page_url(filename, base_url="https://pdf.swedeb.se/sfs-pdf/"):
         year = f"{year}_{metadata['volume']}"
     url = f"{base_url}{year}/{url}"
     return url
-
-def is_already_moved_recursive(parent, subelem):
-    if subelem.getparent() == parent:
-        return True
-    elif subelem.getparent() is None:
-        return False
-    else:
-        return is_already_moved_recursive(parent, subelem.getparent())
 
 def detect_laws_from_filename(root):
     body = root.findall(f".//{TEI_NS}body")[0]
@@ -84,38 +80,6 @@ def detect_laws_from_filename(root):
                 LOGGER.debug(f"Elem {elem} already moved to {div_law}")
         else:
             LOGGER.warning(f"Skipping element: {elem}")
-
-
-    return root
-
-def remove_trailing_p_elems(root):
-    """
-    TEI disallows divs followed by p elements.
-    This function wraps trailing p elements in another div.
-    """
-    body = root.find(f".//{TEI_NS}body")
-
-    current_div = None
-    current_parent = None
-    for elem in list(body.iter()):
-        tag = elem.tag.split("}")[-1]
-        if tag == "p":# and current_div is None:
-            prev = elem.getprevious()
-            if prev is not None and "div" in prev.tag:
-                LOGGER.error("TRAILING P")
-                current_div = etree.Element("div")
-                current_parent = elem.getparent()
-                ix = current_parent.index(elem)
-                current_parent.insert(ix, current_div)
-
-        if elem.getparent() != current_parent:
-            if not is_already_moved_recursive(current_parent, elem):
-                current_parent = elem.getparent()
-                current_div = None
-
-        if current_div is not None:
-            if not is_already_moved_recursive(current_div, elem):
-                current_div.append(elem)
 
 
     return root
@@ -405,21 +369,10 @@ def get_document_id(filenames):
     return filenames[0], extensions[0]
 
 def scrape_law_title(root, n_first_elems=10):
-    title_exp = re.compile(r"(Förordning|Lag|^|KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|STADGA|BREV TILL [A-ZÅÖÄ]{5,40})( )?"
-        r"(Utkom från trycket )?"
-        r"(angående|om|med|Lag med) [a-zA-ZåöäÅÖÄ§0-9,\(\)\:\- ]{5,200}|REGLEMENTE [a-zA-ZåöäÅÖÄ§0-9,\(\) ]{5,200}")
-    pre_title_exp = re.compile(r"TS (KUNGÖRELSE|REGLEMENTE|FÖRORDNING|INSTRUKTION|CIRKULÄR|BREV)$")
     body = root.findall(f".//{TEI_NS}body")[0]
 
     title_dict = {}
     id_dict = {}
-
-    def deterministic_law_uuid(div):
-        seed = f"law:\n"
-        for elem in div.iter():
-            seed += elem.get(f"{XML_NS}id", "")
-
-        return get_formatted_uuid(seed)
 
     # Detect title
     for div in body.findall(f".//div"):
@@ -439,8 +392,8 @@ def scrape_law_title(root, n_first_elems=10):
             for elem in list(div.iter())[:n_first_elems]:
                 if elem.text is not None and title is None:
                     text = " ".join(elem.text.split())
-                    m = title_exp.search(text)
-                    m2 = pre_title_exp.search(text)
+                    m = TITLE_EXP.search(text)
+                    m2 = PRE_TITLE_EXP.search(text)
                     if m is not None:
                         title = m.group(0).replace("Utkom från trycket ", "")
                         LOGGER.debug(f"Found title: {title} ({text})")
@@ -510,8 +463,8 @@ def scrape_law_title(root, n_first_elems=10):
             for elem in list(div.iter())[:n_first_elems]:
                 if elem.text is not None and title is None:
                     text = " ".join(elem.text.split())
-                    m = title_exp.search(text)
-                    m2 = pre_title_exp.search(text)
+                    m = TITLE_EXP.search(text)
+                    m2 = PRE_TITLE_EXP.search(text)
                     if m is not None:
                         title = m.group(0)
                         LOGGER.info(f"Found title: {title} ({text})")

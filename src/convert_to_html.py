@@ -45,7 +45,7 @@ for elem in body.iter():
 	elif tag in ["div", "p"]:
 		if elem.attrib.get("type", "") in ["lag", "paragraf", "kapitel", "moment"]:
 			elem.attrib["class"] = elem.attrib["type"]
-			elem.attrib["title"] = elem.attrib["type"] + " " + elem.attrib["n"]
+			elem.attrib["title"] = elem.attrib["type"] + " " + elem.attrib.get("n", "???")
 	if tag in ["note"]:
 		if elem.attrib.get("type") == "title":
 			elem.attrib["class"] = "title"
