@@ -55,7 +55,6 @@ def label_title(elem, text, max_len=200):
             elem.attrib["type"] = "title"
             found = True
         else:
-            print(text)
             m = TITLE_EXP_V2.search(text)
             if m is not None:
                 LOGGER.info(f"found: {m}")
