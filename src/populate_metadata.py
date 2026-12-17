@@ -118,7 +118,9 @@ def main(args):
                         title_str = title_str.replace("UNGL.", "KUNGL").replace(":T", "T").split(";")[0]
                     title_str = re.sub(r'(Nr \d{1,5}\d)\.', r'\1', title_str)
                     if "SFS" not in title_str:
-                        title_str = title_str.split(".")[0]
+                        title_str = title_str.split("MAJTS")[-1]
+                        title_str = title_str.split("NÅDIGA")[-1]
+                        title_str = title_str.split(". ")[0]
 
                     title_str = title_str.replace("Utkom från trycket ", "")
 
