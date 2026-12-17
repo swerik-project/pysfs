@@ -43,7 +43,7 @@ def merge_subsequent_divs(root):
                     if a not in nextdiv.attrib:
                         nextdiv.attrib[a] = attribs[a]
 
-        root = remove_empty_divs(root)
+    root = remove_empty_divs(root)
     return root
 
 
