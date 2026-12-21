@@ -112,7 +112,7 @@ def move_law_ends(root):
 
     return root
 
-def is_law_end(elem):
+def is_law_end(elem, layout="old"):
     if elem.text is None:
         return False
     potential = False
@@ -120,7 +120,13 @@ def is_law_end(elem):
     text = " ".join(elem.text.split())
     for phrase in ["GUSTAF", "CUSTAF"]:
         if phrase in text:
-            potential = True
+            potential = layout == "old"
+
+    next_elem = elem.getnext()
+    if next_elem is not None:
+        next_tag =  next_elem.tag.split("}")[-1]
+        if next_tag == "pb" and "departementet)" in text:
+            potential = elem.get("type") != "title"
 
     if not potential:
         return False
@@ -270,18 +276,18 @@ def main(args):
         LOGGER.info(f"File: {file}")
         root = etree.parse(file)
         root = move_pbs_at_end(root)
-        root = merge_subsequent_divs(root)
-        root = move_pbs_at_end(root)
+        if args.layout == "old":
+            root = merge_subsequent_divs(root)
+            root = move_pbs_at_end(root)
         pbs = list(root.findall(f".//{TEI_NS}pb"))
         assert len(pbs) >= 2, f"Too few page break elements: {len(pbs)}"
-        pb = random.choice(pbs)
 
         body = root.find(f".//{TEI_NS}body")
         for elem in body.iter():
             tag = elem.tag.split("}")[-1]
 
             if tag != "div" and tag != "ref":
-                if is_law_end(elem):
+                if is_law_end(elem, layout=args.layout):
                     elem.attrib["split"] = "sure"
                     LOGGER.debug(f"Split: {elem.text}")
 
@@ -307,13 +313,7 @@ if __name__ == "__main__":
                         type=str,
                         nargs="+",
                         required=True)
-    parser.add_argument("--n",
-                        help="Number of pages sampled per year",
-                        type=int,
-                        default=2)
-    parser.add_argument("--format",
-                        type=str,
-                        default="ndjson")
+    parser.add_argument("--layout", default="old", choices=["old", "modern"])
     args = parser.parse_args()
     LOGGER.train(f"Args: {args}")
     sample = main(args)
