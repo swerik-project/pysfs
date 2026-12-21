@@ -27,11 +27,14 @@ def get_bibl_target(bibl):
 def format_title_str(title_str):
     orig = title_str
     if "SFS" not in title_str:
+        title_str = re.sub(r'^\. ', "", title_str)
+        title_str = title_str.split(";")[0]
+
+        title_str = title_str.split(":TS ")[-1] 
         title_str = title_str.replace("UNGL.", "KUNGL").replace(":T", "T")
         title_str = title_str.split("Kungl. Maj:ts")[-1]
         title_str = title_str.split("Kungl.")[-1]
         title_str = title_str.split(":ts")[-1]
-        title_str = title_str.split(";")[0]
 
     title_str = re.sub(r'(Nr \d{1,5}\d)\.', r'\1', title_str)
     if "SFS" not in title_str:
@@ -41,7 +44,7 @@ def format_title_str(title_str):
 
     title_str = title_str.replace("Utkom från trycket ", "")
 
-    if title_str == "":
+    if title_str in ["", "KUNGÖRELSE"]:
         LOGGER.error(f"Empty title: {orig}")
         
     return title_str
