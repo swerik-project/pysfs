@@ -19,8 +19,15 @@ import tqdm
 import random
 import polars as pl
 from pysfs.utils import deterministic_law_uuid
+import re
+
+NAME_REGEX = re.compile(r"^([A-ZÅÄÖ]{1,15} [A-ZÅÄÖ]{1,15} )?[A-ZÅÄÖ][a-zäåö]{1,15} [A-ZÅÄÖ][a-zäåö]{1,15}$")
+
 
 def no_sibs(elem, n=0):
+    """
+    How many following sibling elements an element has
+    """
     sibling = elem.getnext()
     if sibling is None or n >= 50:
         return n
@@ -28,6 +35,9 @@ def no_sibs(elem, n=0):
         return no_sibs(sibling, n=n+1)
 
 def move_pbs_at_end(root):
+    """
+    Move page break elements at the end of an SFS div into the subsequent one
+    """
     for pb in root.findall(f".//{TEI_NS}pb"):
         parent = pb.getparent()
         nextparent = parent.getnext()
@@ -42,6 +52,9 @@ def move_pbs_at_end(root):
     return root
 
 def remove_empty_divs(root):
+    """
+    Remove divs with no subelements, both with TEI_NS and plain divs
+    """
     for div in root.findall(f".//{TEI_NS}div") + root.findall(f".//div"):
         if div.get("type") == "lag" and len(div) == 0:
             if div.getnext().get("type") == "lag":
@@ -79,10 +92,12 @@ def merge_subsequent_divs(root):
 
 
 def move_law_ends(root):
+    """
+    Move elements into the freshly created SFS div
+    """
     for div in root.findall(f".//{TEI_NS}div") + root.findall(f".//div"):
         if div.get("type") == "lag":
             active = False
-            found = False
             movable = []
             for elem in div.iter():
                 if elem.get("startnew") == "sure":
@@ -94,8 +109,6 @@ def move_law_ends(root):
                 if active:
                     movable.append(elem)
 
-                if elem.attrib.get(f"{XML_NS}id") == "i-L4vvXKwimndDb7QEA2PLk4":
-                    found = True
 
             if len(movable) >= 1:
                 newdiv = etree.Element("div")
@@ -113,6 +126,12 @@ def move_law_ends(root):
     return root
 
 def split_merged_signatures(root):
+    """
+    Split paragraphs where the end signature with 'departmentet)'
+    has been merged with the subsequent SFS pretitle, number and/or pretitle
+
+    Modern layout.
+    """
     body = root.find(f".//{TEI_NS}body")
     for elem in list(body.iter()):
         elemtag = elem.tag.split("}")[-1]
@@ -159,6 +178,7 @@ def is_law_end(elem, layout="old"):
         return False
     potential = False
 
+    # Detect king's signature at the end of an SFS
     text = " ".join(elem.text.split())
     for phrase in ["GUSTAF", "CUSTAF"]:
         if phrase in text:
@@ -169,6 +189,7 @@ def is_law_end(elem, layout="old"):
     if next_elem is not None:
         second_elem = next_elem.getnext()
 
+    # Detect end signature via 'departmentet)'
     if next_elem is not None:
         next_tag =  next_elem.tag.split("}")[-1]
         pb_or_title = next_tag == "pb" or next_elem.get("type") == "title"
@@ -183,15 +204,39 @@ def is_law_end(elem, layout="old"):
         if pb_or_title and "departementet)" in text:
             potential = elem.get("type") != "title"
 
+    # Heuristically detect SFS end signature w/o 'departementet)'
+    if not potential and layout == "modern" and next_elem is not None:
+        if NAME_REGEX.match(text) is not None:
+            next_tag =  next_elem.tag.split("}")[-1]
+            pb_or_title = next_tag == "pb" or next_elem.get("type") == "title"
+            if next_elem.text is not None:
+                next_text = " ".join(next_elem.text.split())
+                sfs_margin_elem =  "SFS" in next_text and len(next_text) <= 40
+                pb_or_title = pb_or_title or sfs_margin_elem
+                potential = pb_or_title and elem.get("type") != "title"
+                potential = potential and "departementet)" not in next_text
+                if potential:
+                    LOGGER.warning(f"Experimental: '{text}' and '{next_text}'")
+            elif second_elem is not None and second_elem.get("type") == "title":
+                xml_id = second_elem.get(f"{XML_NS}id")
+                LOGGER.warning(f"Experimental: '{text}' and '{next_elem} [{xml_id}]'")
+                potential = True
+
     if not potential:
         return False
 
     if ("departementet" not in text and len(text.split()) >= 5) or len(text.split()) >= 9:
         return False
 
+    # Only return true if another new SFS does not start soon
     return no_sibs(elem, n=0) >= 4
 
 def merge_stubs(root):
+    """
+    Merge short SFS divs with the subsequent one
+
+    Old layout.
+    """
     for div in root.findall(f".//{TEI_NS}div") + root.findall(f".//div"):
         if div.get("type") == "lag" and len(div) >= 1 and len(div) <= 5:
             nextdiv = div.getnext()
@@ -218,6 +263,9 @@ def merge_stubs(root):
     return root
 
 def detect_titles(root, head=7):
+    """
+    Detect titles for fresh SFS divs with no title via regular expressions
+    """
     for div in root.findall(f".//{TEI_NS}div") + root.findall(f".//div"):
         if div.get("type") == "lag" and div.get(f"{XML_NS}id") is None:
             for elem in list(div)[:head]:
@@ -268,6 +316,9 @@ def detect_sfs_numbers(root, year, head=7):
     
 
 def add_law_starts(root):
+    """
+    Based on the freshly detected SFS ends, find appropriate to actually split into a new SFS
+    """
     start_phrases = ["KUNG", "SVENSK", "göras från predikstolen", "Rubrik och datum kun-", "Lag", "Förordning", "Bilaga", "  om ", "  angående", ";"]
     active = False
     counter = 0
@@ -309,6 +360,9 @@ def add_law_starts(root):
     return root, total_new_laws
 
 def remove_split_attribs(root):
+    """
+    Clean helper attributes that we don't actually want in the data
+    """
     body = root.find(f".//{TEI_NS}body")
     for elem in body.iter():
         if "split" in elem.attrib:
@@ -320,6 +374,9 @@ def remove_split_attribs(root):
     return root
 
 def generate_ids(root):
+    """
+    Generate IDs for all divs that don't have one
+    """
     for div in root.findall(f".//{TEI_NS}div") + root.findall(f".//div"):
         if div.get("type") == "lag" and div.get(f"{XML_NS}id") is None:
             law_id = deterministic_law_uuid(div)
