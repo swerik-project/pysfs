@@ -112,6 +112,48 @@ def move_law_ends(root):
 
     return root
 
+def split_merged_signatures(root):
+    body = root.find(f".//{TEI_NS}body")
+    for elem in list(body.iter()):
+        elemtag = elem.tag.split("}")[-1]
+        if elemtag in ["p", "note"] and elem.text is not None:
+            
+            t = " ".join(" ".join(elem.itertext()).split())
+            if "departementet)" in t:
+                t_split = t.split("departementet)")[-1]
+                ix, head, tail = 99999, None, None
+
+                for wd in ["SFS", "Förordning", "Lag", "Kungörelse"]:
+                    if wd in t_split:
+                        if t_split.index(wd) < ix:
+                            LOGGER.info(f"Split?")
+                            ix = t_split.index(wd)
+                            head = t.split("departementet)")[0]
+                            head += "departementet)"
+                            head += t_split[:ix]
+                            tail = t_split[ix:]
+
+
+                if head is not None:
+                    LOGGER.info(f"Split {t} => '{head}' and '{tail}'")
+
+                    is_title = elem.get("type") == "title"
+                    elem.text = head
+                    elem.attrib["split"] = "sure"
+                    parent = elem.getparent()
+                    ix = parent.index(elem)
+                    note = etree.Element(f"{TEI_NS}note")
+                    note.text = tail
+                    parent.insert(ix+1, note)
+                    for subelem in elem:
+                        elem.remove(subelem)
+
+                    elem.tail = None
+                    if is_title:
+                        del elem.attrib["type"]
+                        note.attrib["type"] = "title"
+    return root
+
 def is_law_end(elem, layout="old"):
     if elem.text is None:
         return False
@@ -123,9 +165,22 @@ def is_law_end(elem, layout="old"):
             potential = layout == "old"
 
     next_elem = elem.getnext()
+    second_elem = None
+    if next_elem is not None:
+        second_elem = next_elem.getnext()
+
     if next_elem is not None:
         next_tag =  next_elem.tag.split("}")[-1]
-        if next_tag == "pb" and "departementet)" in text:
+        pb_or_title = next_tag == "pb" or next_elem.get("type") == "title"
+        sfs_margin_elem = next_elem.text is not None and "SFS" in next_elem.text
+        pb_or_title = pb_or_title or sfs_margin_elem
+        if pb_or_title and "departementet)" in text:
+            potential = elem.get("type") != "title"
+
+    if not potential and second_elem is not None:
+        next_tag =  second_elem.tag.split("}")[-1]
+        pb_or_title = next_tag == "pb" or second_elem.get("type") == "title"
+        if pb_or_title and "departementet)" in text:
             potential = elem.get("type") != "title"
 
     if not potential:
@@ -184,7 +239,7 @@ def detect_sfs_numbers(root, year, head=7):
                     t = " ".join(elem.text.split())
                     n = detect_new_law(t)
                     if n is not None and n != "":
-                        n = "".join([ch for ch in n if ch.isnumeric()])
+                        n = "".join([ch for ch in n.split(":")[-1] if ch.isnumeric()])
                         if n == "":
                             LOGGER.warning(f"Problematic SFS NUMBER: {detect_new_law(t)}")
                         else:
@@ -213,9 +268,11 @@ def detect_sfs_numbers(root, year, head=7):
     
 
 def add_law_starts(root):
-    start_phrases = ["KUNG", "SVENSK", "göras från predikstolen", "Rubrik och datum kun-", "Lag ", "Förordning ", "Bilaga", "  om ", "  angående"]
+    start_phrases = ["KUNG", "SVENSK", "göras från predikstolen", "Rubrik och datum kun-", "Lag", "Förordning", "Bilaga", "  om ", "  angående", ";"]
     active = False
     counter = 0
+
+    total_new_laws = 0
     body = root.find(f".//{TEI_NS}body")
     for elem in body.iter():
         tag = elem.tag.split("}")[-1]
@@ -223,6 +280,7 @@ def add_law_starts(root):
         if tag != "div" and tag != "ref":
             if elem.attrib.get("split") == "sure":
                 active, counter = True, 3
+                total_new_laws += 1
 
             elif active:
                 if elem.text is not None:
@@ -248,7 +306,7 @@ def add_law_starts(root):
                 
                 counter = counter - 1
 
-    return root
+    return root, total_new_laws
 
 def remove_split_attribs(root):
     body = root.find(f".//{TEI_NS}body")
@@ -282,6 +340,9 @@ def main(args):
         pbs = list(root.findall(f".//{TEI_NS}pb"))
         assert len(pbs) >= 2, f"Too few page break elements: {len(pbs)}"
 
+        if args.layout == "modern":
+            root = split_merged_signatures(root)
+
         body = root.find(f".//{TEI_NS}body")
         for elem in body.iter():
             tag = elem.tag.split("}")[-1]
@@ -291,13 +352,14 @@ def main(args):
                     elem.attrib["split"] = "sure"
                     LOGGER.debug(f"Split: {elem.text}")
 
-        root = add_law_starts(root)
+        root, total_new_laws = add_law_starts(root)
         # Multiple rounds for splitting more than 2 laws
         for _ in range(5):
             root = move_law_ends(root)
 
         root = remove_empty_divs(root)
-        root = merge_stubs(root)
+        if args.layout != "modern":
+            root = merge_stubs(root)
         root = remove_empty_divs(root)
         root = detect_titles(root, head=7)
         root = remove_empty_divs(root)
@@ -305,6 +367,8 @@ def main(args):
         root = remove_split_attribs(root)
         root = generate_ids(root)
         write_tei(root, file)
+
+        LOGGER.train(f"{total_new_laws} new laws detected")
 
 
 if __name__ == "__main__":
