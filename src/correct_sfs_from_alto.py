@@ -116,7 +116,7 @@ def fix_sfs_number(root, alto_root):
                     current_height = -1
                     current_sfs = None
                     for sfs, vpos in sfs_map.items():
-                        if vpos <= pos and vpos >= current_height:
+                        if vpos <= pos + 10 and vpos >= current_height:
                             #print("EXCEEDS ", sfs, "(", pos)
                             current_height = vpos
                             current_sfs = sfs
@@ -159,7 +159,15 @@ def fix_sfs_number(root, alto_root):
                         parent_id = law_parent.get(f"{XML_NS}id")
                         if first_is_sfs:
                             law_parent.attrib["n"] = pred
-                            #LOGGER.train(f"Pred and current differ for {parent_id}: predicted '{pred}' vs. '{current}', changing...")
+                            LOGGER.train(f"Pred and current differ for {parent_id}: predicted '{pred}' vs. '{current}', changing...")
+                            prev_law = law_parent.getprevious()
+                            if prev_law is not None and "pb" not in law_parent[0].tag:
+                                append_second = law_parent[1].text is not None and "Utkom" in law_parent[1].text
+                                prev_law.append(law_parent[0])
+                                if append_second:
+                                    prev_law.append(law_parent[0])
+
+
                         elif first_is_not_title:
                             LOGGER.train(f"Pred and current differ for {parent_id}: predicted '{pred}' vs. '{current}'")
                         
