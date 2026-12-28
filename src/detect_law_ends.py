@@ -337,7 +337,7 @@ def add_law_starts(root):
                 if elem.text is not None:
                     t = "   " + " ".join(elem.text.split())
                     for phrase in start_phrases:
-                        if phrase in t:
+                        if phrase in t or elem.get("type") == "title":
                             elem.attrib["startnew"] = "sure"
                             if elem.getparent().tag.split("}") == "list":
                                 elem.getparent().attrib["startnew"] = "sure"
