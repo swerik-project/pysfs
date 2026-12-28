@@ -16,8 +16,11 @@ def deterministic_law_uuid(div):
     seed = f"law:\n"
     for elem in div.iter():
         seed += elem.get(f"{XML_NS}id", "")
-
-    return get_formatted_uuid(seed)
+    if seed == f"law:\n":
+        LOGGER.error("Law contains no IDs, randomize XML-ID")
+        return get_formatted_uuid()
+    else:
+        return get_formatted_uuid(seed)
 
 def infer_metadata(filename):
     metadata = {}
